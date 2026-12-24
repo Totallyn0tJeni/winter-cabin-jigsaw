@@ -12,7 +12,7 @@
     --glass: rgba(255, 255, 255, 0.06);
   }
   * { box-sizing: border-box; }
-  html, body { height: 100%; margin: 0; }
+  html, body { margin: 0; }
   body {
     font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif;
     color: var(--ink);
@@ -104,7 +104,9 @@
   }
   .stage-wrap {
     position: relative;
-    width: min(1200px, 100%);
+    flex-shrink: 0;
+    /* keep the whole puzzle visible: never taller than the window allows */
+    width: min(1200px, 100%, calc((100vh - 260px) * 1.5385));
     border-radius: 22px;
     overflow: hidden;
     box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
@@ -705,9 +707,13 @@
       g.restore();
     } else if (theme === 'sunrise') {
       g.save();
-      g.globalCompositeOperation = 'soft-light';
-      g.globalAlpha = 0.9;
-      g.fillStyle = 'rgb(255, 150, 90)';
+      g.globalCompositeOperation = 'overlay';
+      g.globalAlpha = 0.38;
+      g.fillStyle = 'rgb(255, 170, 110)';
+      g.fillRect(0, 0, PW, PH);
+      g.globalCompositeOperation = 'source-over';
+      g.globalAlpha = 0.10;
+      g.fillStyle = 'rgb(255, 200, 150)';
       g.fillRect(0, 0, PW, PH);
       g.restore();
     }
