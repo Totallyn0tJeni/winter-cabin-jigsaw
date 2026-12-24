@@ -1,0 +1,1003 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Winter Cabin Jigsaw</title>
+<style>
+  :root {
+    --ink: #e9eef7;
+    --muted: #9fb0c8;
+    --gold: #e8c27a;
+    --glass: rgba(255, 255, 255, 0.06);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+    color: var(--ink);
+    background: radial-gradient(1200px 700px at 50% -10%, #22345a 0%, #0c1424 55%, #060a12 100%);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 28px 18px 40px;
+  }
+  header {
+    width: min(1200px, 100%);
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 20px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+  }
+  h1 {
+    font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+    font-weight: 500;
+    font-size: clamp(26px, 3.2vw, 38px);
+    margin: 0;
+    letter-spacing: 0.2px;
+  }
+  .sub { color: var(--muted); font-size: 14px; margin-top: 6px; max-width: 560px; line-height: 1.45; }
+  .stats { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .chip {
+    background: var(--glass);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 999px;
+    padding: 8px 14px;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    backdrop-filter: blur(6px);
+  }
+  .chip b { color: var(--gold); font-weight: 600; }
+  button {
+    font: inherit;
+    color: var(--ink);
+    background: linear-gradient(#2c3d5e, #1d2a44);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    padding: 9px 16px;
+    border-radius: 999px;
+    cursor: pointer;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+    transition: transform 0.15s ease, background 0.2s ease;
+  }
+  button:hover { transform: translateY(-1px); background: linear-gradient(#34496f, #22335a); }
+  button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  button[aria-pressed="true"] {
+    background: linear-gradient(#8a6a2e, #5c4420);
+    border-color: rgba(232, 194, 122, 0.5);
+  }
+  .progress {
+    width: min(1200px, 100%);
+    height: 4px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 4px;
+    overflow: hidden;
+    margin-bottom: 14px;
+  }
+  .progress i {
+    display: block;
+    height: 100%;
+    width: 0;
+    background: linear-gradient(90deg, #e8c27a, #ffe3a6);
+    transition: width 0.4s ease;
+  }
+  .stage-wrap {
+    position: relative;
+    width: min(1200px, 100%);
+    border-radius: 22px;
+    overflow: hidden;
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .finish {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: rgba(4, 8, 16, 0.55);
+    backdrop-filter: blur(4px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.5s ease;
+  }
+  .finish.show { opacity: 1; pointer-events: auto; }
+  .card {
+    text-align: center;
+    padding: 34px 40px;
+    border-radius: 20px;
+    background: linear-gradient(180deg, rgba(30, 42, 68, 0.94), rgba(14, 22, 38, 0.94));
+    border: 1px solid rgba(232, 194, 122, 0.35);
+    box-shadow: 0 30px 60px rgba(0, 0, 0, 0.5);
+    transform: translateY(12px) scale(0.98);
+    transition: transform 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+    max-width: 90%;
+  }
+  .finish.show .card { transform: none; }
+  .card h2 {
+    font-family: Georgia, "Iowan Old Style", serif;
+    font-weight: 500;
+    font-size: 32px;
+    margin: 0 0 6px;
+    color: #fff3d6;
+  }
+  .time {
+    font-size: 46px;
+    font-weight: 600;
+    letter-spacing: 1px;
+    color: var(--gold);
+    font-variant-numeric: tabular-nums;
+    margin: 8px 0 4px;
+  }
+  .best { color: var(--muted); font-size: 14px; min-height: 1.2em; }
+  .card .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 20px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Winter Cabin</h1>
+    <div class="sub">Twenty-four pieces. Drag each one onto the picture, and it will settle into place once it is close enough.</div>
+  </div>
+  <div class="stats">
+    <div class="chip">Time <b id="time">00:00</b></div>
+    <div class="chip">Placed <span id="count"><b>0</b> / 24</span></div>
+    <button id="btnPreview" aria-pressed="false">Show picture</button>
+    <button id="btnShuffle">Shuffle loose pieces</button>
+    <button id="btnNew">New puzzle</button>
+  </div>
+</header>
+
+<div class="progress" aria-hidden="true"><i id="bar"></i></div>
+
+<div class="stage-wrap">
+  <canvas id="stage" role="img" aria-label="Jigsaw puzzle of a winter cabin at dusk"></canvas>
+  <div class="finish" id="finish" role="dialog" aria-modal="true" aria-labelledby="doneTitle">
+    <div class="card">
+      <h2 id="doneTitle">Puzzle complete</h2>
+      <div class="time" id="finalTime">00:00</div>
+      <div class="best" id="bestLine"></div>
+      <div class="row">
+        <button id="btnAgain">Play again</button>
+        <button id="btnClose">Admire the cabin</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // ---------- layout ----------
+  const COLS = 6, ROWS = 4, S = 100;          // 24 pieces, each 100 px square
+  const PW = COLS * S, PH = ROWS * S;         // picture: 600 x 400
+  const W = 1200, H = 780;                    // logical stage size
+  const BX = (W - PW) / 2, BY = 56;           // picture position on the stage
+  const PAD = 34;                             // room around a piece for its knobs
+  const SNAP = 22;                            // snap distance (stage pixels)
+  const TOTAL = COLS * ROWS;
+  const CONFETTI = ['#e8c27a', '#ffffff', '#8fc7ff', '#ff8f7a', '#9be3b5', '#c9a6ff'];
+
+  // ---------- elements ----------
+  const canvas = document.getElementById('stage');
+  const ctx = canvas.getContext('2d');
+  const timeEl = document.getElementById('time');
+  const countEl = document.getElementById('count');
+  const barEl = document.getElementById('bar');
+  const btnPreview = document.getElementById('btnPreview');
+  const btnShuffle = document.getElementById('btnShuffle');
+  const btnNew = document.getElementById('btnNew');
+  const finishEl = document.getElementById('finish');
+  const finalTime = document.getElementById('finalTime');
+  const bestLine = document.getElementById('bestLine');
+  const btnAgain = document.getElementById('btnAgain');
+  const btnClose = document.getElementById('btnClose');
+
+  const DPR = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = W * DPR;
+  canvas.height = H * DPR;
+
+  // ---------- helpers ----------
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      let t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  let rng = mulberry32((Math.random() * 1e9) | 0);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  function shuffle(a) {
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+  function overlap(a, b) {
+    const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+    const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+    return (w > 0 && h > 0) ? w * h : 0;
+  }
+  function inPoly(poly, px, py) {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const xi = poly[i][0], yi = poly[i][1], xj = poly[j][0], yj = poly[j][1];
+      if ((yi > py) !== (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  function fmt(sec) {
+    const s = Math.floor(sec);
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const x = s % 60;
+    const mm = String(m).padStart(2, '0');
+    const ss = String(x).padStart(2, '0');
+    return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+  }
+
+  // ---------- jigsaw knob shape (u along edge 0..1, v outward 0..0.3) ----------
+  const KNOB = (() => {
+    const pts = [[0, 0], [0.34, 0], [0.40, 0.1137]];
+    const cx = 0.5, cy = 0.18, r = 0.12;
+    const a0 = 213.6 * Math.PI / 180, a1 = -33.6 * Math.PI / 180;
+    const N = 24;
+    for (let i = 1; i < N; i++) {
+      const t = a0 + (a1 - a0) * i / N;
+      pts.push([cx + r * Math.cos(t), cy + r * Math.sin(t)]);
+    }
+    pts.push([0.60, 0.1137], [0.66, 0], [1, 0]);
+    return pts;
+  })();
+
+  // ---------- picture (drawn once, offscreen) ----------
+  function pine(g, x, base, h, w, col) {
+    for (let j = 0; j < 3; j++) {
+      const top = base - h + j * h * 0.27;
+      const bot = top + h * 0.5;
+      const hw = w * (0.45 + 0.2 * j);
+      g.fillStyle = col;
+      g.beginPath();
+      g.moveTo(x, top); g.lineTo(x + hw, bot); g.lineTo(x - hw, bot);
+      g.closePath(); g.fill();
+      g.fillStyle = 'rgba(240, 247, 255, 0.92)';
+      g.beginPath();
+      g.moveTo(x - hw * 0.86, bot - h * 0.1);
+      g.lineTo(x + hw * 0.86, bot - h * 0.1);
+      g.lineTo(x + hw, bot);
+      g.lineTo(x + hw * 0.5, bot - h * 0.04);
+      g.lineTo(x, bot);
+      g.lineTo(x - hw * 0.5, bot - h * 0.04);
+      g.lineTo(x - hw, bot);
+      g.closePath(); g.fill();
+    }
+  }
+  function ball(g, x, y, r) { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); }
+
+  function drawScene(g) {
+    const R = mulberry32(2026);
+
+    // sky
+    const sky = g.createLinearGradient(0, 0, 0, PH);
+    sky.addColorStop(0, '#0a1630');
+    sky.addColorStop(0.32, '#22406d');
+    sky.addColorStop(0.5, '#5b78a4');
+    sky.addColorStop(0.62, '#f1c08f');
+    sky.addColorStop(0.68, '#fbe3bd');
+    g.fillStyle = sky;
+    g.fillRect(0, 0, PW, PH);
+
+    // stars
+    g.fillStyle = '#ffffff';
+    for (let i = 0; i < 80; i++) {
+      g.globalAlpha = 0.35 + R() * 0.55;
+      ball(g, R() * PW, R() * 150, 0.5 + R() * 1.1);
+    }
+    g.globalAlpha = 1;
+
+    // moon
+    const mg = g.createRadialGradient(468, 84, 6, 468, 84, 90);
+    mg.addColorStop(0, 'rgba(255, 246, 220, 0.55)');
+    mg.addColorStop(1, 'rgba(255, 246, 220, 0)');
+    g.fillStyle = mg;
+    g.fillRect(360, 0, 220, 200);
+    g.fillStyle = '#fff5d9';
+    ball(g, 468, 84, 20);
+    g.fillStyle = 'rgba(200, 180, 150, 0.35)';
+    ball(g, 462, 78, 4); ball(g, 474, 90, 3); ball(g, 470, 72, 2);
+
+    // aurora ribbon
+    g.save();
+    g.globalAlpha = 0.28;
+    const ag = g.createLinearGradient(0, 60, 0, 150);
+    ag.addColorStop(0, 'rgba(120, 255, 200, 0)');
+    ag.addColorStop(0.5, 'rgba(120, 255, 200, 0.9)');
+    ag.addColorStop(1, 'rgba(120, 200, 255, 0)');
+    g.fillStyle = ag;
+    g.beginPath();
+    g.moveTo(0, 120);
+    g.bezierCurveTo(120, 60, 230, 150, 330, 100);
+    g.bezierCurveTo(400, 70, 470, 120, 600, 80);
+    g.lineTo(600, 120);
+    g.bezierCurveTo(470, 160, 400, 120, 330, 140);
+    g.bezierCurveTo(230, 180, 120, 110, 0, 150);
+    g.closePath(); g.fill();
+    g.restore();
+
+    // far mountains with snow caps
+    const far = [[0, 236], [46, 190], [104, 226], [160, 158], [214, 214], [270, 176], [330, 230], [386, 150], [446, 210], [500, 176], [556, 222], [600, 196]];
+    g.fillStyle = '#5a74a0';
+    g.beginPath();
+    g.moveTo(0, 300);
+    far.forEach(([x, y]) => g.lineTo(x, y));
+    g.lineTo(600, 300);
+    g.closePath(); g.fill();
+    g.fillStyle = '#eef4ff';
+    for (const [px, py] of [[160, 158], [386, 150], [270, 176], [500, 176]]) {
+      g.beginPath();
+      g.moveTo(px, py);
+      g.lineTo(px + 15, py + 22);
+      g.lineTo(px + 8, py + 18);
+      g.lineTo(px + 2, py + 26);
+      g.lineTo(px - 6, py + 17);
+      g.lineTo(px - 15, py + 23);
+      g.closePath(); g.fill();
+    }
+
+    // distant tree line
+    for (let i = 0; i < 46; i++) {
+      pine(g, R() * PW, 262 + R() * 12, 12 + R() * 10, 6 + R() * 3, '#1f3a5a');
+    }
+
+    // mid hills
+    g.fillStyle = '#3d5b84';
+    g.beginPath();
+    g.moveTo(0, 262);
+    g.quadraticCurveTo(120, 238, 240, 262);
+    g.quadraticCurveTo(360, 284, 480, 248);
+    g.quadraticCurveTo(545, 236, 600, 256);
+    g.lineTo(600, 320); g.lineTo(0, 320);
+    g.closePath(); g.fill();
+
+    // snowy ground
+    const gg = g.createLinearGradient(0, 280, 0, 400);
+    gg.addColorStop(0, '#f4f8ff');
+    gg.addColorStop(1, '#b7cbe3');
+    g.fillStyle = gg;
+    g.beginPath();
+    g.moveTo(0, 286);
+    g.quadraticCurveTo(150, 270, 300, 292);
+    g.quadraticCurveTo(450, 312, 600, 282);
+    g.lineTo(600, 400); g.lineTo(0, 400);
+    g.closePath(); g.fill();
+
+    // path to the door
+    g.fillStyle = '#eaf2fc';
+    g.beginPath();
+    g.moveTo(282, 318); g.lineTo(318, 318); g.lineTo(384, 400); g.lineTo(216, 400);
+    g.closePath(); g.fill();
+
+    // near trees
+    pine(g, 58, 326, 128, 50, '#15323f');
+    pine(g, 18, 344, 150, 64, '#0f2a38');
+    pine(g, 126, 338, 96, 40, '#1a3d4a');
+    pine(g, 548, 330, 126, 52, '#15323f');
+    pine(g, 590, 352, 156, 66, '#0f2a38');
+    pine(g, 490, 338, 86, 36, '#1a3d4a');
+
+    // snowman
+    g.fillStyle = '#f8fbff';
+    ball(g, 436, 372, 22);
+    ball(g, 436, 344, 16);
+    ball(g, 436, 324, 11);
+    g.fillStyle = '#14202e';
+    g.fillRect(426, 314, 20, 4);
+    g.fillRect(430, 300, 12, 14);
+    g.fillStyle = '#d6453d';
+    g.fillRect(424, 338, 24, 5);
+    g.fillStyle = '#111111';
+    ball(g, 432, 322, 1.4); ball(g, 440, 322, 1.4);
+    g.fillStyle = '#f08a2b';
+    g.beginPath();
+    g.moveTo(436, 326); g.lineTo(450, 328); g.lineTo(436, 330);
+    g.closePath(); g.fill();
+
+    // chimney and smoke
+    g.fillStyle = '#6f5f58';
+    g.fillRect(340, 156, 16, 44);
+    g.fillStyle = '#f5f9ff';
+    g.fillRect(337, 153, 22, 5);
+    for (const [x, y, r, a] of [[348, 140, 5, 0.42], [354, 124, 7, 0.3], [345, 106, 9, 0.2], [357, 86, 12, 0.12]]) {
+      g.globalAlpha = a;
+      g.fillStyle = '#e8eef8';
+      ball(g, x, y, r);
+    }
+    g.globalAlpha = 1;
+
+    // log walls
+    const wg = g.createLinearGradient(200, 0, 400, 0);
+    wg.addColorStop(0, '#6e4330');
+    wg.addColorStop(0.5, '#94613f');
+    wg.addColorStop(1, '#5e3828');
+    g.fillStyle = wg;
+    g.fillRect(200, 236, 200, 84);
+    g.strokeStyle = 'rgba(40, 20, 10, 0.35)';
+    g.lineWidth = 1;
+    for (let y = 246; y < 320; y += 9) {
+      g.beginPath(); g.moveTo(200, y); g.lineTo(400, y); g.stroke();
+    }
+    g.fillStyle = 'rgba(255, 220, 180, 0.15)';
+    for (let y = 246; y < 320; y += 18) {
+      g.fillRect(200, y, 12, 8);
+      g.fillRect(388, y, 12, 8);
+    }
+
+    // warm windows
+    const windowAt = (x, y, w, h) => {
+      const gl = g.createRadialGradient(x + w / 2, y + h / 2, 4, x + w / 2, y + h / 2, w * 2.1);
+      gl.addColorStop(0, 'rgba(255, 200, 110, 0.55)');
+      gl.addColorStop(1, 'rgba(255, 200, 110, 0)');
+      g.fillStyle = gl;
+      g.fillRect(x - w * 1.2, y - h * 1.2, w * 3.4, h * 3.4);
+      const pg = g.createLinearGradient(0, y, 0, y + h);
+      pg.addColorStop(0, '#ffe29a');
+      pg.addColorStop(1, '#f19a3e');
+      g.fillStyle = pg;
+      g.fillRect(x, y, w, h);
+      g.strokeStyle = '#3a2216';
+      g.lineWidth = 3;
+      g.strokeRect(x, y, w, h);
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(x + w / 2, y); g.lineTo(x + w / 2, y + h);
+      g.moveTo(x, y + h / 2); g.lineTo(x + w, y + h / 2);
+      g.stroke();
+      g.fillStyle = '#f5f9ff';
+      g.fillRect(x - 4, y + h, w + 8, 4);
+    };
+    windowAt(222, 258, 40, 34);
+    windowAt(338, 258, 40, 34);
+
+    // door with warm light
+    const dg = g.createRadialGradient(300, 300, 4, 300, 300, 80);
+    dg.addColorStop(0, 'rgba(255, 190, 110, 0.4)');
+    dg.addColorStop(1, 'rgba(255, 190, 110, 0)');
+    g.fillStyle = dg;
+    g.fillRect(200, 236, 200, 84);
+    g.fillStyle = '#3f2214';
+    g.beginPath();
+    g.moveTo(282, 318); g.lineTo(282, 288);
+    g.arc(300, 288, 18, Math.PI, 0);
+    g.lineTo(318, 318);
+    g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(20, 10, 5, 0.5)';
+    g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(300, 292); g.lineTo(300, 318); g.stroke();
+    g.fillStyle = '#f2c45b';
+    ball(g, 312, 302, 1.8);
+    g.fillStyle = '#e6eef9';
+    g.fillRect(280, 318, 40, 4);
+
+    // wreath above the door
+    g.strokeStyle = '#2f6b3a';
+    g.lineWidth = 3;
+    g.beginPath(); g.arc(300, 258, 9, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = '#d6453d';
+    ball(g, 300, 249, 2); ball(g, 309, 258, 2);
+
+    // roof, with snow resting on top
+    const roofG = g.createLinearGradient(0, 136, 0, 246);
+    roofG.addColorStop(0, '#3d4c68');
+    roofG.addColorStop(1, '#222c42');
+    g.fillStyle = roofG;
+    g.beginPath();
+    g.moveTo(180, 246); g.lineTo(300, 136); g.lineTo(420, 246);
+    g.closePath(); g.fill();
+    g.save();
+    g.beginPath();
+    g.moveTo(180, 246); g.lineTo(300, 136); g.lineTo(420, 246);
+    g.closePath(); g.clip();
+    g.fillStyle = '#f5f9ff';
+    g.beginPath();
+    g.moveTo(150, 120); g.lineTo(450, 120); g.lineTo(450, 196);
+    for (let x = 450; x >= 150; x -= 12) g.lineTo(x, 200 + 6 * Math.sin(x * 0.13));
+    g.closePath(); g.fill();
+    g.restore();
+    g.fillStyle = '#1a2233';
+    g.fillRect(176, 244, 248, 6);
+
+    // falling snow across the scene
+    g.fillStyle = '#ffffff';
+    for (let i = 0; i < 120; i++) {
+      g.globalAlpha = 0.35 + R() * 0.6;
+      ball(g, R() * PW, R() * PH, 0.6 + R() * 1.6);
+    }
+    g.globalAlpha = 1;
+
+    // soft vignette
+    const vg = g.createRadialGradient(PW / 2, PH * 0.45, 130, PW / 2, PH / 2, 420);
+    vg.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    vg.addColorStop(1, 'rgba(4, 8, 20, 0.55)');
+    g.fillStyle = vg;
+    g.fillRect(0, 0, PW, PH);
+  }
+
+  const scene = document.createElement('canvas');
+  scene.width = PW * DPR;
+  scene.height = PH * DPR;
+  const sg = scene.getContext('2d');
+  sg.setTransform(DPR, 0, 0, DPR, 0, 0);
+  drawScene(sg);
+
+  // background snow (static)
+  const bgR = mulberry32(99);
+  const bgFlakes = Array.from({ length: 110 }, () => ({
+    x: bgR() * W, y: bgR() * H, r: 0.5 + bgR() * 1.6, a: 0.15 + bgR() * 0.45
+  }));
+
+  // ---------- puzzle geometry ----------
+  function makeEdges() {
+    const hE = [], vE = [];
+    for (let r = 0; r <= ROWS; r++) hE[r] = [];
+    for (let c = 0; c <= COLS; c++) vE[c] = [];
+    // hE[r][c]: edge on line y = r*S over column c (knob points down when k = 1)
+    for (let r = 1; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const k = rng() < 0.5 ? 1 : -1;
+        hE[r][c] = KNOB.map(([u, v]) => [c * S + u * S, r * S + k * v * S]);
+      }
+    }
+    // vE[c][r]: edge on line x = c*S over row r (knob points right when k = 1)
+    for (let c = 1; c < COLS; c++) {
+      for (let r = 0; r < ROWS; r++) {
+        const k = rng() < 0.5 ? 1 : -1;
+        vE[c][r] = KNOB.map(([u, v]) => [c * S + k * v * S, r * S + u * S]);
+      }
+    }
+    return { hE, vE };
+  }
+
+  // Outline of cell (c, r) in stage-board coordinates, clockwise from top-left.
+  function outlineFor(c, r, E) {
+    const x0 = c * S, y0 = r * S, x1 = x0 + S, y1 = y0 + S;
+    const pts = [];
+    if (r === 0) pts.push([x0, y0], [x1, y0]); else pts.push(...E.hE[r][c]);
+    if (c === COLS - 1) pts.push([x1, y1]); else pts.push(...E.vE[c + 1][r]);
+    if (r === ROWS - 1) pts.push([x0, y1]); else pts.push(...E.hE[r + 1][c].slice().reverse());
+    if (c === 0) pts.push([x0, y0]); else pts.push(...E.vE[c][r].slice().reverse());
+    return pts;
+  }
+
+  // ---------- state ----------
+  let pieces = [];
+  let order = [];
+  let placedCount = 0;
+  let finished = false;
+  let preview = false;
+  let drag = null;
+  let fx = [];
+  let dirty = true;
+
+  // ---------- timer ----------
+  let timerStart = 0, elapsedBase = 0, timerRunning = false;
+  function elapsed() {
+    return elapsedBase + (timerRunning ? (performance.now() - timerStart) / 1000 : 0);
+  }
+  function startTimer() {
+    if (timerRunning || finished) return;
+    timerRunning = true;
+    timerStart = performance.now();
+  }
+  function stopTimer() {
+    if (!timerRunning) return;
+    elapsedBase = elapsed();
+    timerRunning = false;
+  }
+  function resetTimer() {
+    timerRunning = false;
+    elapsedBase = 0;
+    timeEl.textContent = '00:00';
+  }
+  setInterval(() => { timeEl.textContent = fmt(elapsed()); }, 250);
+
+  // ---------- best time ----------
+  function loadBest() {
+    try { return Number(localStorage.getItem('winterCabinBest')) || 0; } catch (e) { return 0; }
+  }
+  function saveBest(sec) {
+    try { localStorage.setItem('winterCabinBest', String(sec)); } catch (e) { /* ignore */ }
+  }
+
+  // ---------- layout of loose pieces ----------
+  function scatter() {
+    const loose = pieces.filter(p => !p.placed);
+    const placedRects = [];
+    const board = { x: BX, y: BY, w: PW, h: PH };
+    const minX = PAD + 4, maxX = W - S - PAD - 4;
+    const minY = PAD + 4, maxY = H - S - PAD - 4;
+    for (const p of loose) {
+      let best = null, bestScore = Infinity;
+      for (let t = 0; t < 90; t++) {
+        const x = minX + rng() * (maxX - minX);
+        const y = minY + rng() * (maxY - minY);
+        const rect = { x: x - PAD, y: y - PAD, w: S + 2 * PAD, h: S + 2 * PAD };
+        let score = 0;
+        for (const q of placedRects) score += overlap(rect, q);
+        score += 0.6 * overlap(rect, board);
+        if (score < bestScore) { bestScore = score; best = { x, y, rect }; }
+        if (score === 0) break;
+      }
+      p.x = best.x;
+      p.y = best.y;
+      placedRects.push(best.rect);
+    }
+  }
+
+  // ---------- game setup ----------
+  function newGame() {
+    const E = makeEdges();
+    pieces = [];
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const local = outlineFor(c, r, E).map(([x, y]) => [x - c * S, y - r * S]);
+        pieces.push({ c, r, local, x: 0, y: 0, placed: false });
+      }
+    }
+    placedCount = 0;
+    finished = false;
+    fx = [];
+    drag = null;
+    scatter();
+    order = shuffle(pieces.slice());
+    resetTimer();
+    finishEl.classList.remove('show');
+    updateHud();
+    dirty = true;
+  }
+
+  function updateHud() {
+    countEl.innerHTML = `<b>${placedCount}</b> / ${TOTAL}`;
+    barEl.style.width = (placedCount / TOTAL * 100) + '%';
+  }
+
+  function onPlaced(p) {
+    placedCount++;
+    updateHud();
+    fx.push({ type: 'ring', x: BX + p.c * S + S / 2, y: BY + p.r * S + S / 2, age: 0, dur: 520 });
+    if (placedCount === TOTAL) completePuzzle();
+    dirty = true;
+  }
+
+  function completePuzzle() {
+    finished = true;
+    stopTimer();
+    const t = elapsed();
+    timeEl.textContent = fmt(t);
+    finalTime.textContent = fmt(t);
+    const best = loadBest();
+    if (!best || t < best) {
+      saveBest(t);
+      bestLine.textContent = best ? 'New personal best' : 'Your first finish is saved as your best time';
+    } else {
+      bestLine.textContent = `Personal best: ${fmt(best)}`;
+    }
+    for (let i = 0; i < 170; i++) {
+      fx.push({
+        type: 'confetti',
+        x: Math.random() * W,
+        y: -20 - Math.random() * 240,
+        vx: (Math.random() - 0.5) * 3,
+        vy: 2 + Math.random() * 3,
+        rot: Math.random() * 6,
+        vr: (Math.random() - 0.5) * 0.2,
+        w: 6 + Math.random() * 6,
+        h: 4 + Math.random() * 5,
+        col: CONFETTI[i % CONFETTI.length],
+        life: 420 + Math.random() * 200
+      });
+    }
+    setTimeout(() => finishEl.classList.add('show'), 700);
+    dirty = true;
+  }
+
+  // ---------- hit testing ----------
+  function pickAt(mx, my) {
+    for (let i = order.length - 1; i >= 0; i--) {
+      const p = order[i];
+      if (p.placed) continue;
+      const lx = mx - p.x, ly = my - p.y;
+      if (lx < -PAD || ly < -PAD || lx > S + PAD || ly > S + PAD) continue;
+      if (inPoly(p.local, lx, ly)) return p;
+    }
+    return null;
+  }
+
+  // ---------- drawing ----------
+  function tracePiece(p, x, y) {
+    const L = p.local;
+    ctx.beginPath();
+    ctx.moveTo(x + L[0][0], y + L[0][1]);
+    for (let i = 1; i < L.length; i++) ctx.lineTo(x + L[i][0], y + L[i][1]);
+    ctx.closePath();
+  }
+
+  function drawBackground() {
+    const g = ctx.createRadialGradient(W / 2, H * 0.35, 80, W / 2, H / 2, W * 0.75);
+    g.addColorStop(0, '#1d2c4a');
+    g.addColorStop(0.6, '#0f1a2e');
+    g.addColorStop(1, '#05080f');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#dfeaff';
+    for (const f of bgFlakes) {
+      ctx.globalAlpha = f.a;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawBoardFrame() {
+    const x = BX - 18, y = BY - 18, w = PW + 36, h = PH + 36;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+    ctx.shadowBlur = 40;
+    ctx.shadowOffsetY = 18;
+    roundRect(x, y, w, h, 22);
+    ctx.fillStyle = '#2b1e15';
+    ctx.fill();
+    ctx.restore();
+
+    const g = ctx.createLinearGradient(0, y, 0, y + h);
+    g.addColorStop(0, '#4a3424');
+    g.addColorStop(1, '#241811');
+    roundRect(x, y, w, h, 22);
+    ctx.fillStyle = g;
+    ctx.fill();
+    roundRect(x + 6, y + 6, w - 12, h - 12, 16);
+    ctx.strokeStyle = 'rgba(232, 194, 122, 0.45)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = '#101b2d';
+    ctx.fillRect(BX, BY, PW, PH);
+  }
+
+  function drawSlot(p) {
+    const tx = BX + p.c * S, ty = BY + p.r * S;
+    tracePiece(p, tx, ty);
+    ctx.fillStyle = 'rgba(4, 10, 20, 0.45)';
+    ctx.fill();
+    ctx.save();
+    ctx.setLineDash([3, 4]);
+    ctx.strokeStyle = 'rgba(232, 194, 122, 0.22)';
+    ctx.lineWidth = 1;
+    tracePiece(p, tx, ty);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawPiece(p, lifted) {
+    const x = p.x, y = p.y;
+    ctx.save();
+
+    // shadow for loose pieces (drawn from a solid silhouette)
+    if (!p.placed) {
+      tracePiece(p, x, y);
+      ctx.shadowColor = lifted ? 'rgba(0, 0, 0, 0.55)' : 'rgba(0, 0, 0, 0.38)';
+      ctx.shadowBlur = lifted ? 22 : 10;
+      ctx.shadowOffsetY = lifted ? 12 : 5;
+      ctx.fillStyle = '#000000';
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetY = 0;
+    }
+
+    // picture inside the piece
+    ctx.save();
+    tracePiece(p, x, y);
+    ctx.clip();
+    ctx.drawImage(scene, x - p.c * S, y - p.r * S, PW, PH);
+    const sheen = ctx.createLinearGradient(x, y, x + S, y + S);
+    sheen.addColorStop(0, 'rgba(255, 255, 255, 0.14)');
+    sheen.addColorStop(0.5, 'rgba(255, 255, 255, 0)');
+    sheen.addColorStop(1, 'rgba(0, 0, 0, 0.12)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(x - PAD, y - PAD, S + 2 * PAD, S + 2 * PAD);
+    ctx.restore();
+
+    // edge
+    tracePiece(p, x, y);
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = p.placed ? 'rgba(255, 255, 255, 0.10)' : 'rgba(10, 16, 28, 0.55)';
+    ctx.stroke();
+
+    // bevel highlight on loose pieces
+    if (!p.placed) {
+      ctx.translate(-0.7, -0.7);
+      tracePiece(p, x, y);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.lineWidth = 0.9;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawFx(dt) {
+    for (let i = fx.length - 1; i >= 0; i--) {
+      const f = fx[i];
+      if (f.type === 'ring') {
+        f.age += 16.67 * dt;
+        const t = f.age / f.dur;
+        if (t >= 1) { fx.splice(i, 1); continue; }
+        const e = 1 - Math.pow(1 - t, 3);
+        ctx.save();
+        ctx.globalAlpha = (1 - t) * 0.8;
+        ctx.strokeStyle = '#ffe3a6';
+        ctx.lineWidth = 2.5 * (1 - t) + 0.5;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, 20 + 70 * e, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        f.x += f.vx * dt;
+        f.y += f.vy * dt;
+        f.vy += 0.05 * dt;
+        f.rot += f.vr * dt;
+        f.life -= dt;
+        if (f.life <= 0 || f.y > H + 30) { fx.splice(i, 1); continue; }
+        ctx.save();
+        ctx.translate(f.x, f.y);
+        ctx.rotate(f.rot);
+        ctx.globalAlpha = 0.95;
+        ctx.fillStyle = f.col;
+        ctx.fillRect(-f.w / 2, -f.h / 2, f.w, f.h);
+        ctx.restore();
+      }
+    }
+  }
+
+  function draw(dt) {
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    drawBackground();
+    drawBoardFrame();
+
+    for (const p of pieces) if (!p.placed) drawSlot(p);
+
+    if (preview) {
+      ctx.save();
+      ctx.globalAlpha = 0.32;
+      ctx.drawImage(scene, BX, BY, PW, PH);
+      ctx.restore();
+    }
+
+    for (const p of pieces) if (p.placed) drawPiece(p, false);
+
+    // snap hint under the dragged piece
+    if (drag) {
+      const tx = BX + drag.p.c * S, ty = BY + drag.p.r * S;
+      const d = Math.hypot(drag.p.x - tx, drag.p.y - ty);
+      if (d < 70) {
+        ctx.save();
+        ctx.globalAlpha = 0.5 + 0.5 * (1 - d / 70);
+        tracePiece(drag.p, tx, ty);
+        ctx.strokeStyle = '#ffe3a6';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 5]);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    for (const p of order) if (!p.placed) drawPiece(p, drag !== null && drag.p === p);
+
+    drawFx(dt);
+  }
+
+  // ---------- input ----------
+  function toStage(e) {
+    const r = canvas.getBoundingClientRect();
+    return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height];
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (finished || e.button > 0) return;
+    const [mx, my] = toStage(e);
+    const p = pickAt(mx, my);
+    if (!p) return;
+    startTimer();
+    order = order.filter(q => q !== p);
+    order.push(p);
+    drag = { p, dx: mx - p.x, dy: my - p.y };
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    canvas.style.cursor = 'grabbing';
+    dirty = true;
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    const [mx, my] = toStage(e);
+    if (drag) {
+      const p = drag.p;
+      p.x = clamp(mx - drag.dx, -PAD, W - S + PAD);
+      p.y = clamp(my - drag.dy, -PAD, H - S + PAD);
+      dirty = true;
+    } else {
+      canvas.style.cursor = pickAt(mx, my) ? 'grab' : 'default';
+    }
+  });
+
+  function release() {
+    if (!drag) return;
+    const p = drag.p;
+    drag = null;
+    const tx = BX + p.c * S, ty = BY + p.r * S;
+    if (Math.hypot(p.x - tx, p.y - ty) < SNAP) {
+      p.x = tx;
+      p.y = ty;
+      p.placed = true;
+      onPlaced(p);
+    }
+    canvas.style.cursor = 'default';
+    dirty = true;
+  }
+  canvas.addEventListener('pointerup', release);
+  canvas.addEventListener('pointercancel', release);
+
+  // ---------- buttons ----------
+  btnPreview.addEventListener('click', () => {
+    preview = !preview;
+    btnPreview.setAttribute('aria-pressed', String(preview));
+    btnPreview.textContent = preview ? 'Hide picture' : 'Show picture';
+    dirty = true;
+  });
+  btnShuffle.addEventListener('click', () => {
+    if (finished) return;
+    scatter();
+    dirty = true;
+  });
+  btnNew.addEventListener('click', newGame);
+  btnAgain.addEventListener('click', newGame);
+  btnClose.addEventListener('click', () => finishEl.classList.remove('show'));
+
+  // ---------- loop ----------
+  let lastT = performance.now();
+  function frame(now) {
+    const dt = Math.min(3, (now - lastT) / 16.67);
+    lastT = now;
+    if (dirty || fx.length) {
+      dirty = false;
+      draw(dt);
+    }
+    requestAnimationFrame(frame);
+  }
+
+  newGame();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
