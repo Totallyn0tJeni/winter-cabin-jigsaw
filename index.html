@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Winter Cabin Jigsaw</title>
+<title>Winter Puzzles</title>
 <style>
   :root {
     --ink: #e9eef7;
@@ -30,7 +30,7 @@
     align-items: flex-end;
     gap: 20px;
     flex-wrap: wrap;
-    margin-bottom: 16px;
+    margin-bottom: 14px;
   }
   h1 {
     font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
@@ -51,6 +51,25 @@
     backdrop-filter: blur(6px);
   }
   .chip b { color: var(--gold); font-weight: 600; }
+  .options {
+    width: min(1200px, 100%);
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-bottom: 14px;
+  }
+  .options label { color: var(--muted); font-size: 13px; margin-right: 2px; }
+  select {
+    font: inherit;
+    color: var(--ink);
+    background: #16223a;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 999px;
+    padding: 8px 14px;
+    cursor: pointer;
+  }
+  select:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
   button {
     font: inherit;
     color: var(--ink);
@@ -145,8 +164,8 @@
 
 <header>
   <div>
-    <h1>Winter Cabin</h1>
-    <div class="sub">Twenty-four pieces. Drag each one onto the picture, and it will settle into place once it is close enough.</div>
+    <h1>Winter Puzzles</h1>
+    <div class="sub">Drag each piece onto the picture. It settles into place once it is close enough.</div>
   </div>
   <div class="stats">
     <div class="chip">Time <b id="time">00:00</b></div>
@@ -157,10 +176,31 @@
   </div>
 </header>
 
+<div class="options">
+  <label for="selPicture">Picture</label>
+  <select id="selPicture">
+    <option value="cabin">Cabin at dusk</option>
+    <option value="forest">Snowy forest</option>
+    <option value="lake">Frozen lake</option>
+  </select>
+  <label for="selDifficulty">Difficulty</label>
+  <select id="selDifficulty">
+    <option value="12">Easy - 12 pieces</option>
+    <option value="24" selected>Standard - 24 pieces</option>
+    <option value="48">Hard - 48 pieces</option>
+  </select>
+  <label for="selTheme">Theme</label>
+  <select id="selTheme">
+    <option value="dusk">Dusk</option>
+    <option value="midnight">Midnight</option>
+    <option value="sunrise">Sunrise</option>
+  </select>
+</div>
+
 <div class="progress" aria-hidden="true"><i id="bar"></i></div>
 
 <div class="stage-wrap">
-  <canvas id="stage" role="img" aria-label="Jigsaw puzzle of a winter cabin at dusk"></canvas>
+  <canvas id="stage" role="img" aria-label="Jigsaw puzzle of a winter scene"></canvas>
   <div class="finish" id="finish" role="dialog" aria-modal="true" aria-labelledby="doneTitle">
     <div class="card">
       <h2 id="doneTitle">Puzzle complete</h2>
@@ -168,7 +208,7 @@
       <div class="best" id="bestLine"></div>
       <div class="row">
         <button id="btnAgain">Play again</button>
-        <button id="btnClose">Admire the cabin</button>
+        <button id="btnClose">Admire the picture</button>
       </div>
     </div>
   </div>
@@ -178,15 +218,18 @@
 (() => {
   'use strict';
 
-  // ---------- layout ----------
-  const COLS = 6, ROWS = 4, S = 100;          // 24 pieces, each 100 px square
-  const PW = COLS * S, PH = ROWS * S;         // picture: 600 x 400
-  const W = 1200, H = 780;                    // logical stage size
-  const BX = (W - PW) / 2, BY = 56;           // picture position on the stage
-  const PAD = 34;                             // room around a piece for its knobs
+  // ---------- fixed layout ----------
+  const PW = 600, PH = 400;                   // picture size (3:2)
+  const W = 1200, H = 780;                    // stage size
+  const BX = (W - PW) / 2, BY = 56;           // picture position
   const SNAP = 22;                            // snap distance (stage pixels)
-  const TOTAL = COLS * ROWS;
   const CONFETTI = ['#e8c27a', '#ffffff', '#8fc7ff', '#ff8f7a', '#9be3b5', '#c9a6ff'];
+  const GRIDS = { 12: [4, 3], 24: [6, 4], 48: [8, 6] };
+  const THEME_BG = {
+    dusk: ['#1d2c4a', '#0f1a2e', '#05080f'],
+    midnight: ['#101c3a', '#070d20', '#020309'],
+    sunrise: ['#3d2a3e', '#1f1a2e', '#0a0812']
+  };
 
   // ---------- elements ----------
   const canvas = document.getElementById('stage');
@@ -197,6 +240,9 @@
   const btnPreview = document.getElementById('btnPreview');
   const btnShuffle = document.getElementById('btnShuffle');
   const btnNew = document.getElementById('btnNew');
+  const selPicture = document.getElementById('selPicture');
+  const selDifficulty = document.getElementById('selDifficulty');
+  const selTheme = document.getElementById('selTheme');
   const finishEl = document.getElementById('finish');
   const finalTime = document.getElementById('finalTime');
   const bestLine = document.getElementById('bestLine');
@@ -257,7 +303,17 @@
     return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
   }
 
-  // ---------- jigsaw knob shape (u along edge 0..1, v outward 0..0.3) ----------
+  // ---------- puzzle state (set by difficulty) ----------
+  let COLS = 6, ROWS = 4, CW = 100, CH = 100, TOTAL = 24, PAD = 40;
+  function setGrid(diff) {
+    [COLS, ROWS] = GRIDS[diff];
+    CW = PW / COLS;
+    CH = PH / ROWS;
+    TOTAL = COLS * ROWS;
+    PAD = Math.ceil(0.32 * Math.min(CW, CH)) + 6;
+  }
+
+  // ---------- jigsaw knob shape (u along edge 0..1, v outward 0..0.3 of edge amplitude) ----------
   const KNOB = (() => {
     const pts = [[0, 0], [0.34, 0], [0.40, 0.1137]];
     const cx = 0.5, cy = 0.18, r = 0.12;
@@ -271,7 +327,7 @@
     return pts;
   })();
 
-  // ---------- picture (drawn once, offscreen) ----------
+  // ---------- picture drawing (designed at 600 x 400) ----------
   function pine(g, x, base, h, w, col) {
     for (let j = 0; j < 3; j++) {
       const top = base - h + j * h * 0.27;
@@ -294,11 +350,75 @@
     }
   }
   function ball(g, x, y, r) { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); }
+  function vignette(g, cy, r0, r1, a) {
+    const vg = g.createRadialGradient(PW / 2, cy, r0, PW / 2, PH / 2, r1);
+    vg.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    vg.addColorStop(1, `rgba(4, 8, 20, ${a})`);
+    g.fillStyle = vg;
+    g.fillRect(0, 0, PW, PH);
+  }
+  function mountainRange(g, pts, baseY, color, caps) {
+    g.fillStyle = color;
+    g.beginPath();
+    g.moveTo(0, baseY);
+    pts.forEach(([x, y]) => g.lineTo(x, y));
+    g.lineTo(PW, baseY);
+    g.closePath(); g.fill();
+    g.fillStyle = '#eef4ff';
+    for (const [px, py] of caps) {
+      g.beginPath();
+      g.moveTo(px, py);
+      g.lineTo(px + 15, py + 22); g.lineTo(px + 8, py + 18); g.lineTo(px + 2, py + 26);
+      g.lineTo(px - 6, py + 17); g.lineTo(px - 15, py + 23);
+      g.closePath(); g.fill();
+    }
+  }
+  function drawAurora(g, alpha) {
+    g.save();
+    g.globalAlpha = alpha;
+    const ribbons = [
+      { y: 90, c: '120,255,200', h: 40 },
+      { y: 118, c: '120,200,255', h: 28 },
+      { y: 70, c: '190,140,255', h: 26 }
+    ];
+    for (const rb of ribbons) {
+      const y = rb.y, h = rb.h;
+      const ag = g.createLinearGradient(0, y - h, 0, y + h);
+      ag.addColorStop(0, `rgba(${rb.c}, 0)`);
+      ag.addColorStop(0.5, `rgba(${rb.c}, 0.9)`);
+      ag.addColorStop(1, `rgba(${rb.c}, 0)`);
+      g.fillStyle = ag;
+      g.beginPath();
+      g.moveTo(0, y);
+      g.bezierCurveTo(150, y - 30, 260, y + 30, 380, y - 10);
+      g.bezierCurveTo(470, y - 30, 530, y + 10, 600, y - 18);
+      g.lineTo(600, y - 18 + h);
+      g.bezierCurveTo(530, y + 10 + h, 470, y + h - 5, 380, y + h - 10);
+      g.bezierCurveTo(260, y + h + 25, 150, y + h - 5, 0, y + h * 0.2);
+      g.closePath(); g.fill();
+    }
+    g.restore();
+  }
+  function drawStars(g, R, count, maxY) {
+    g.fillStyle = '#ffffff';
+    for (let i = 0; i < count; i++) {
+      g.globalAlpha = 0.35 + R() * 0.55;
+      ball(g, R() * PW, R() * maxY, 0.5 + R() * 1.1);
+    }
+    g.globalAlpha = 1;
+  }
+  function drawSnowfall(g, R, count) {
+    g.fillStyle = '#ffffff';
+    for (let i = 0; i < count; i++) {
+      g.globalAlpha = 0.35 + R() * 0.6;
+      ball(g, R() * PW, R() * PH, 0.6 + R() * 1.6);
+    }
+    g.globalAlpha = 1;
+  }
 
-  function drawScene(g) {
+  // Dusk cabin
+  function drawCabin(g) {
     const R = mulberry32(2026);
-
-    // sky
     const sky = g.createLinearGradient(0, 0, 0, PH);
     sky.addColorStop(0, '#0a1630');
     sky.addColorStop(0.32, '#22406d');
@@ -307,16 +427,8 @@
     sky.addColorStop(0.68, '#fbe3bd');
     g.fillStyle = sky;
     g.fillRect(0, 0, PW, PH);
+    drawStars(g, R, 80, 150);
 
-    // stars
-    g.fillStyle = '#ffffff';
-    for (let i = 0; i < 80; i++) {
-      g.globalAlpha = 0.35 + R() * 0.55;
-      ball(g, R() * PW, R() * 150, 0.5 + R() * 1.1);
-    }
-    g.globalAlpha = 1;
-
-    // moon
     const mg = g.createRadialGradient(468, 84, 6, 468, 84, 90);
     mg.addColorStop(0, 'rgba(255, 246, 220, 0.55)');
     mg.addColorStop(1, 'rgba(255, 246, 220, 0)');
@@ -327,50 +439,13 @@
     g.fillStyle = 'rgba(200, 180, 150, 0.35)';
     ball(g, 462, 78, 4); ball(g, 474, 90, 3); ball(g, 470, 72, 2);
 
-    // aurora ribbon
-    g.save();
-    g.globalAlpha = 0.28;
-    const ag = g.createLinearGradient(0, 60, 0, 150);
-    ag.addColorStop(0, 'rgba(120, 255, 200, 0)');
-    ag.addColorStop(0.5, 'rgba(120, 255, 200, 0.9)');
-    ag.addColorStop(1, 'rgba(120, 200, 255, 0)');
-    g.fillStyle = ag;
-    g.beginPath();
-    g.moveTo(0, 120);
-    g.bezierCurveTo(120, 60, 230, 150, 330, 100);
-    g.bezierCurveTo(400, 70, 470, 120, 600, 80);
-    g.lineTo(600, 120);
-    g.bezierCurveTo(470, 160, 400, 120, 330, 140);
-    g.bezierCurveTo(230, 180, 120, 110, 0, 150);
-    g.closePath(); g.fill();
-    g.restore();
+    drawAurora(g, 0.28);
 
-    // far mountains with snow caps
-    const far = [[0, 236], [46, 190], [104, 226], [160, 158], [214, 214], [270, 176], [330, 230], [386, 150], [446, 210], [500, 176], [556, 222], [600, 196]];
-    g.fillStyle = '#5a74a0';
-    g.beginPath();
-    g.moveTo(0, 300);
-    far.forEach(([x, y]) => g.lineTo(x, y));
-    g.lineTo(600, 300);
-    g.closePath(); g.fill();
-    g.fillStyle = '#eef4ff';
-    for (const [px, py] of [[160, 158], [386, 150], [270, 176], [500, 176]]) {
-      g.beginPath();
-      g.moveTo(px, py);
-      g.lineTo(px + 15, py + 22);
-      g.lineTo(px + 8, py + 18);
-      g.lineTo(px + 2, py + 26);
-      g.lineTo(px - 6, py + 17);
-      g.lineTo(px - 15, py + 23);
-      g.closePath(); g.fill();
-    }
+    mountainRange(g, [[0, 236], [46, 190], [104, 226], [160, 158], [214, 214], [270, 176], [330, 230], [386, 150], [446, 210], [500, 176], [556, 222], [600, 196]],
+      300, '#5a74a0', [[160, 158], [386, 150], [270, 176], [500, 176]]);
 
-    // distant tree line
-    for (let i = 0; i < 46; i++) {
-      pine(g, R() * PW, 262 + R() * 12, 12 + R() * 10, 6 + R() * 3, '#1f3a5a');
-    }
+    for (let i = 0; i < 46; i++) pine(g, R() * PW, 262 + R() * 12, 12 + R() * 10, 6 + R() * 3, '#1f3a5a');
 
-    // mid hills
     g.fillStyle = '#3d5b84';
     g.beginPath();
     g.moveTo(0, 262);
@@ -380,7 +455,6 @@
     g.lineTo(600, 320); g.lineTo(0, 320);
     g.closePath(); g.fill();
 
-    // snowy ground
     const gg = g.createLinearGradient(0, 280, 0, 400);
     gg.addColorStop(0, '#f4f8ff');
     gg.addColorStop(1, '#b7cbe3');
@@ -392,13 +466,11 @@
     g.lineTo(600, 400); g.lineTo(0, 400);
     g.closePath(); g.fill();
 
-    // path to the door
     g.fillStyle = '#eaf2fc';
     g.beginPath();
     g.moveTo(282, 318); g.lineTo(318, 318); g.lineTo(384, 400); g.lineTo(216, 400);
     g.closePath(); g.fill();
 
-    // near trees
     pine(g, 58, 326, 128, 50, '#15323f');
     pine(g, 18, 344, 150, 64, '#0f2a38');
     pine(g, 126, 338, 96, 40, '#1a3d4a');
@@ -408,12 +480,9 @@
 
     // snowman
     g.fillStyle = '#f8fbff';
-    ball(g, 436, 372, 22);
-    ball(g, 436, 344, 16);
-    ball(g, 436, 324, 11);
+    ball(g, 436, 372, 22); ball(g, 436, 344, 16); ball(g, 436, 324, 11);
     g.fillStyle = '#14202e';
-    g.fillRect(426, 314, 20, 4);
-    g.fillRect(430, 300, 12, 14);
+    g.fillRect(426, 314, 20, 4); g.fillRect(430, 300, 12, 14);
     g.fillStyle = '#d6453d';
     g.fillRect(424, 338, 24, 5);
     g.fillStyle = '#111111';
@@ -435,7 +504,7 @@
     }
     g.globalAlpha = 1;
 
-    // log walls
+    // walls
     const wg = g.createLinearGradient(200, 0, 400, 0);
     wg.addColorStop(0, '#6e4330');
     wg.addColorStop(0.5, '#94613f');
@@ -444,16 +513,10 @@
     g.fillRect(200, 236, 200, 84);
     g.strokeStyle = 'rgba(40, 20, 10, 0.35)';
     g.lineWidth = 1;
-    for (let y = 246; y < 320; y += 9) {
-      g.beginPath(); g.moveTo(200, y); g.lineTo(400, y); g.stroke();
-    }
+    for (let y = 246; y < 320; y += 9) { g.beginPath(); g.moveTo(200, y); g.lineTo(400, y); g.stroke(); }
     g.fillStyle = 'rgba(255, 220, 180, 0.15)';
-    for (let y = 246; y < 320; y += 18) {
-      g.fillRect(200, y, 12, 8);
-      g.fillRect(388, y, 12, 8);
-    }
+    for (let y = 246; y < 320; y += 18) { g.fillRect(200, y, 12, 8); g.fillRect(388, y, 12, 8); }
 
-    // warm windows
     const windowAt = (x, y, w, h) => {
       const gl = g.createRadialGradient(x + w / 2, y + h / 2, 4, x + w / 2, y + h / 2, w * 2.1);
       gl.addColorStop(0, 'rgba(255, 200, 110, 0.55)');
@@ -479,7 +542,6 @@
     windowAt(222, 258, 40, 34);
     windowAt(338, 258, 40, 34);
 
-    // door with warm light
     const dg = g.createRadialGradient(300, 300, 4, 300, 300, 80);
     dg.addColorStop(0, 'rgba(255, 190, 110, 0.4)');
     dg.addColorStop(1, 'rgba(255, 190, 110, 0)');
@@ -499,14 +561,12 @@
     g.fillStyle = '#e6eef9';
     g.fillRect(280, 318, 40, 4);
 
-    // wreath above the door
     g.strokeStyle = '#2f6b3a';
     g.lineWidth = 3;
     g.beginPath(); g.arc(300, 258, 9, 0, Math.PI * 2); g.stroke();
     g.fillStyle = '#d6453d';
     ball(g, 300, 249, 2); ball(g, 309, 258, 2);
 
-    // roof, with snow resting on top
     const roofG = g.createLinearGradient(0, 136, 0, 246);
     roofG.addColorStop(0, '#3d4c68');
     roofG.addColorStop(1, '#222c42');
@@ -527,30 +587,148 @@
     g.fillStyle = '#1a2233';
     g.fillRect(176, 244, 248, 6);
 
-    // falling snow across the scene
-    g.fillStyle = '#ffffff';
-    for (let i = 0; i < 120; i++) {
-      g.globalAlpha = 0.35 + R() * 0.6;
-      ball(g, R() * PW, R() * PH, 0.6 + R() * 1.6);
-    }
-    g.globalAlpha = 1;
-
-    // soft vignette
-    const vg = g.createRadialGradient(PW / 2, PH * 0.45, 130, PW / 2, PH / 2, 420);
-    vg.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    vg.addColorStop(1, 'rgba(4, 8, 20, 0.55)');
-    g.fillStyle = vg;
-    g.fillRect(0, 0, PW, PH);
+    drawSnowfall(g, R, 120);
+    vignette(g, PH * 0.45, 130, 420, 0.55);
   }
 
-  const scene = document.createElement('canvas');
-  scene.width = PW * DPR;
-  scene.height = PH * DPR;
-  const sg = scene.getContext('2d');
-  sg.setTransform(DPR, 0, 0, DPR, 0, 0);
-  drawScene(sg);
+  // Snowy forest at night
+  function drawForest(g) {
+    const R = mulberry32(777);
+    const sky = g.createLinearGradient(0, 0, 0, PH);
+    sky.addColorStop(0, '#0b1730');
+    sky.addColorStop(0.45, '#2f4f7e');
+    sky.addColorStop(0.7, '#9db7d8');
+    sky.addColorStop(1, '#e6eef9');
+    g.fillStyle = sky;
+    g.fillRect(0, 0, PW, PH);
+    drawStars(g, R, 90, 200);
 
-  // background snow (static)
+    const mg = g.createRadialGradient(118, 72, 4, 118, 72, 80);
+    mg.addColorStop(0, 'rgba(255, 250, 230, 0.6)');
+    mg.addColorStop(1, 'rgba(255, 250, 230, 0)');
+    g.fillStyle = mg;
+    g.fillRect(30, 0, 180, 160);
+    g.fillStyle = '#fffbe8';
+    ball(g, 118, 72, 18);
+
+    const layers = [
+      { base: 238, hMin: 70, hMax: 100, w: 9, col: '#2b4669', count: 20, snow: '#dfe9f6' },
+      { base: 292, hMin: 110, hMax: 140, w: 14, col: '#1b3350', count: 12, snow: '#eef4fc' },
+      { base: 358, hMin: 150, hMax: 190, w: 20, col: '#0f2238', count: 7, snow: '#ffffff' }
+    ];
+    for (const L of layers) {
+      g.fillStyle = L.snow;
+      g.beginPath();
+      g.moveTo(0, L.base + 8);
+      for (let x = 0; x <= PW; x += 40) g.lineTo(x, L.base + 8 + 4 * Math.sin(x * 0.05));
+      g.lineTo(PW, PH); g.lineTo(0, PH);
+      g.closePath(); g.fill();
+      for (let i = 0; i < L.count; i++) {
+        const x = (i + R() * 0.8) * PW / L.count;
+        const h = L.hMin + R() * (L.hMax - L.hMin);
+        const w = L.w * (0.8 + R() * 0.4);
+        pine(g, x, L.base + 12, h, w, L.col);
+      }
+    }
+    drawSnowfall(g, R, 150);
+    vignette(g, PH * 0.45, 140, 430, 0.5);
+  }
+
+  // Frozen lake under the northern lights
+  function drawLake(g) {
+    const R = mulberry32(4242);
+    const sky = g.createLinearGradient(0, 0, 0, 260);
+    sky.addColorStop(0, '#071426');
+    sky.addColorStop(0.6, '#1b3d5e');
+    sky.addColorStop(1, '#3c6b8f');
+    g.fillStyle = sky;
+    g.fillRect(0, 0, PW, 260);
+    drawStars(g, R, 110, 170);
+    drawAurora(g, 0.55);
+
+    mountainRange(g, [[0, 170], [70, 120], [140, 160], [210, 98], [280, 152], [340, 118], [410, 164], [480, 92], [550, 150], [600, 130]],
+      258, '#2e4d70', [[210, 98], [340, 118], [480, 92]]);
+
+    g.fillStyle = '#e9f2fc';
+    g.beginPath();
+    g.moveTo(0, 246);
+    g.quadraticCurveTo(150, 236, 300, 250);
+    g.quadraticCurveTo(450, 262, 600, 240);
+    g.lineTo(600, 262); g.lineTo(0, 262);
+    g.closePath(); g.fill();
+
+    const lg = g.createLinearGradient(0, 252, 0, 400);
+    lg.addColorStop(0, '#2c5577');
+    lg.addColorStop(0.5, '#183a57');
+    lg.addColorStop(1, '#0b1a2b');
+    g.fillStyle = lg;
+    g.fillRect(0, 252, PW, PH - 252);
+
+    // reflection of the sky in the ice
+    g.save();
+    g.beginPath(); g.rect(0, 252, PW, PH - 252); g.clip();
+    g.translate(0, 252); g.scale(1, -1); g.translate(0, -252);
+    drawAurora(g, 0.22);
+    g.restore();
+
+    // ice glints and cracks
+    for (let i = 0; i < 40; i++) {
+      const y = 262 + R() * 130, x = R() * PW, len = 20 + R() * 80;
+      g.strokeStyle = `rgba(255, 255, 255, ${0.12 + R() * 0.18})`;
+      g.lineWidth = 1;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + len, y + (R() - 0.5) * 2); g.stroke();
+    }
+    g.strokeStyle = 'rgba(200, 230, 255, 0.25)';
+    for (let i = 0; i < 8; i++) {
+      let x = R() * PW, y = 280 + R() * 100;
+      g.beginPath(); g.moveTo(x, y);
+      for (let s = 0; s < 4; s++) { x += 15 + R() * 25; y += (R() - 0.5) * 16; g.lineTo(x, y); }
+      g.stroke();
+    }
+
+    // shoreline trees
+    pine(g, 30, 262, 60, 16, '#0d1f2e');
+    pine(g, 80, 266, 46, 12, '#0d1f2e');
+    pine(g, 560, 262, 70, 18, '#0d1f2e');
+    pine(g, 585, 268, 50, 13, '#0d1f2e');
+
+    drawSnowfall(g, R, 110);
+    vignette(g, PH * 0.45, 130, 420, 0.5);
+  }
+
+  function applyTheme(g, theme) {
+    if (theme === 'midnight') {
+      g.save();
+      g.globalCompositeOperation = 'multiply';
+      g.fillStyle = 'rgb(160, 180, 235)';
+      g.fillRect(0, 0, PW, PH);
+      g.restore();
+    } else if (theme === 'sunrise') {
+      g.save();
+      g.globalCompositeOperation = 'soft-light';
+      g.globalAlpha = 0.9;
+      g.fillStyle = 'rgb(255, 150, 90)';
+      g.fillRect(0, 0, PW, PH);
+      g.restore();
+    }
+  }
+
+  // ---------- picture cache ----------
+  let scene = null;
+  let config = { picture: 'cabin', difficulty: 24, theme: 'dusk' };
+  function buildScene() {
+    scene = document.createElement('canvas');
+    scene.width = PW * DPR;
+    scene.height = PH * DPR;
+    const g = scene.getContext('2d');
+    g.setTransform(DPR, 0, 0, DPR, 0, 0);
+    if (config.picture === 'forest') drawForest(g);
+    else if (config.picture === 'lake') drawLake(g);
+    else drawCabin(g);
+    applyTheme(g, config.theme);
+  }
+
+  // static background snow
   const bgR = mulberry32(99);
   const bgFlakes = Array.from({ length: 110 }, () => ({
     x: bgR() * W, y: bgR() * H, r: 0.5 + bgR() * 1.6, a: 0.15 + bgR() * 0.45
@@ -558,29 +736,27 @@
 
   // ---------- puzzle geometry ----------
   function makeEdges() {
+    const A = Math.min(CW, CH);
     const hE = [], vE = [];
     for (let r = 0; r <= ROWS; r++) hE[r] = [];
     for (let c = 0; c <= COLS; c++) vE[c] = [];
-    // hE[r][c]: edge on line y = r*S over column c (knob points down when k = 1)
     for (let r = 1; r < ROWS; r++) {
       for (let c = 0; c < COLS; c++) {
         const k = rng() < 0.5 ? 1 : -1;
-        hE[r][c] = KNOB.map(([u, v]) => [c * S + u * S, r * S + k * v * S]);
+        hE[r][c] = KNOB.map(([u, v]) => [c * CW + u * CW, r * CH + k * v * A]);
       }
     }
-    // vE[c][r]: edge on line x = c*S over row r (knob points right when k = 1)
     for (let c = 1; c < COLS; c++) {
       for (let r = 0; r < ROWS; r++) {
         const k = rng() < 0.5 ? 1 : -1;
-        vE[c][r] = KNOB.map(([u, v]) => [c * S + k * v * S, r * S + u * S]);
+        vE[c][r] = KNOB.map(([u, v]) => [c * CW + k * v * A, r * CH + u * CH]);
       }
     }
     return { hE, vE };
   }
 
-  // Outline of cell (c, r) in stage-board coordinates, clockwise from top-left.
   function outlineFor(c, r, E) {
-    const x0 = c * S, y0 = r * S, x1 = x0 + S, y1 = y0 + S;
+    const x0 = c * CW, y0 = r * CH, x1 = x0 + CW, y1 = y0 + CH;
     const pts = [];
     if (r === 0) pts.push([x0, y0], [x1, y0]); else pts.push(...E.hE[r][c]);
     if (c === COLS - 1) pts.push([x1, y1]); else pts.push(...E.vE[c + 1][r]);
@@ -621,27 +797,28 @@
   }
   setInterval(() => { timeEl.textContent = fmt(elapsed()); }, 250);
 
-  // ---------- best time ----------
+  // ---------- best time (per picture and difficulty) ----------
+  function bestKey() { return `winterPuzzleBest:${config.picture}:${config.difficulty}`; }
   function loadBest() {
-    try { return Number(localStorage.getItem('winterCabinBest')) || 0; } catch (e) { return 0; }
+    try { return Number(localStorage.getItem(bestKey())) || 0; } catch (e) { return 0; }
   }
   function saveBest(sec) {
-    try { localStorage.setItem('winterCabinBest', String(sec)); } catch (e) { /* ignore */ }
+    try { localStorage.setItem(bestKey(), String(sec)); } catch (e) { /* ignore */ }
   }
 
-  // ---------- layout of loose pieces ----------
+  // ---------- loose piece layout ----------
   function scatter() {
     const loose = pieces.filter(p => !p.placed);
     const placedRects = [];
     const board = { x: BX, y: BY, w: PW, h: PH };
-    const minX = PAD + 4, maxX = W - S - PAD - 4;
-    const minY = PAD + 4, maxY = H - S - PAD - 4;
+    const minX = PAD + 4, maxX = W - CW - PAD - 4;
+    const minY = PAD + 4, maxY = H - CH - PAD - 4;
     for (const p of loose) {
       let best = null, bestScore = Infinity;
       for (let t = 0; t < 90; t++) {
         const x = minX + rng() * (maxX - minX);
         const y = minY + rng() * (maxY - minY);
-        const rect = { x: x - PAD, y: y - PAD, w: S + 2 * PAD, h: S + 2 * PAD };
+        const rect = { x: x - PAD, y: y - PAD, w: CW + 2 * PAD, h: CH + 2 * PAD };
         let score = 0;
         for (const q of placedRects) score += overlap(rect, q);
         score += 0.6 * overlap(rect, board);
@@ -656,11 +833,12 @@
 
   // ---------- game setup ----------
   function newGame() {
+    setGrid(config.difficulty);
     const E = makeEdges();
     pieces = [];
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < COLS; c++) {
-        const local = outlineFor(c, r, E).map(([x, y]) => [x - c * S, y - r * S]);
+        const local = outlineFor(c, r, E).map(([x, y]) => [x - c * CW, y - r * CH]);
         pieces.push({ c, r, local, x: 0, y: 0, placed: false });
       }
     }
@@ -684,7 +862,7 @@
   function onPlaced(p) {
     placedCount++;
     updateHud();
-    fx.push({ type: 'ring', x: BX + p.c * S + S / 2, y: BY + p.r * S + S / 2, age: 0, dur: 520 });
+    fx.push({ type: 'ring', x: BX + p.c * CW + CW / 2, y: BY + p.r * CH + CH / 2, age: 0, dur: 520 });
     if (placedCount === TOTAL) completePuzzle();
     dirty = true;
   }
@@ -727,7 +905,7 @@
       const p = order[i];
       if (p.placed) continue;
       const lx = mx - p.x, ly = my - p.y;
-      if (lx < -PAD || ly < -PAD || lx > S + PAD || ly > S + PAD) continue;
+      if (lx < -PAD || ly < -PAD || lx > CW + PAD || ly > CH + PAD) continue;
       if (inPoly(p.local, lx, ly)) return p;
     }
     return null;
@@ -743,10 +921,11 @@
   }
 
   function drawBackground() {
+    const [c0, c1, c2] = THEME_BG[config.theme];
     const g = ctx.createRadialGradient(W / 2, H * 0.35, 80, W / 2, H / 2, W * 0.75);
-    g.addColorStop(0, '#1d2c4a');
-    g.addColorStop(0.6, '#0f1a2e');
-    g.addColorStop(1, '#05080f');
+    g.addColorStop(0, c0);
+    g.addColorStop(0.6, c1);
+    g.addColorStop(1, c2);
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = '#dfeaff';
@@ -786,7 +965,7 @@
   }
 
   function drawSlot(p) {
-    const tx = BX + p.c * S, ty = BY + p.r * S;
+    const tx = BX + p.c * CW, ty = BY + p.r * CH;
     tracePiece(p, tx, ty);
     ctx.fillStyle = 'rgba(4, 10, 20, 0.45)';
     ctx.fill();
@@ -803,7 +982,6 @@
     const x = p.x, y = p.y;
     ctx.save();
 
-    // shadow for loose pieces (drawn from a solid silhouette)
     if (!p.placed) {
       tracePiece(p, x, y);
       ctx.shadowColor = lifted ? 'rgba(0, 0, 0, 0.55)' : 'rgba(0, 0, 0, 0.38)';
@@ -816,26 +994,23 @@
       ctx.shadowOffsetY = 0;
     }
 
-    // picture inside the piece
     ctx.save();
     tracePiece(p, x, y);
     ctx.clip();
-    ctx.drawImage(scene, x - p.c * S, y - p.r * S, PW, PH);
-    const sheen = ctx.createLinearGradient(x, y, x + S, y + S);
+    ctx.drawImage(scene, x - p.c * CW, y - p.r * CH, PW, PH);
+    const sheen = ctx.createLinearGradient(x, y, x + CW, y + CH);
     sheen.addColorStop(0, 'rgba(255, 255, 255, 0.14)');
     sheen.addColorStop(0.5, 'rgba(255, 255, 255, 0)');
     sheen.addColorStop(1, 'rgba(0, 0, 0, 0.12)');
     ctx.fillStyle = sheen;
-    ctx.fillRect(x - PAD, y - PAD, S + 2 * PAD, S + 2 * PAD);
+    ctx.fillRect(x - PAD, y - PAD, CW + 2 * PAD, CH + 2 * PAD);
     ctx.restore();
 
-    // edge
     tracePiece(p, x, y);
     ctx.lineWidth = 1.2;
     ctx.strokeStyle = p.placed ? 'rgba(255, 255, 255, 0.10)' : 'rgba(10, 16, 28, 0.55)';
     ctx.stroke();
 
-    // bevel highlight on loose pieces
     if (!p.placed) {
       ctx.translate(-0.7, -0.7);
       tracePiece(p, x, y);
@@ -897,9 +1072,8 @@
 
     for (const p of pieces) if (p.placed) drawPiece(p, false);
 
-    // snap hint under the dragged piece
     if (drag) {
-      const tx = BX + drag.p.c * S, ty = BY + drag.p.r * S;
+      const tx = BX + drag.p.c * CW, ty = BY + drag.p.r * CH;
       const d = Math.hypot(drag.p.x - tx, drag.p.y - ty);
       if (d < 70) {
         ctx.save();
@@ -942,8 +1116,8 @@
     const [mx, my] = toStage(e);
     if (drag) {
       const p = drag.p;
-      p.x = clamp(mx - drag.dx, -PAD, W - S + PAD);
-      p.y = clamp(my - drag.dy, -PAD, H - S + PAD);
+      p.x = clamp(mx - drag.dx, -PAD, W - CW + PAD);
+      p.y = clamp(my - drag.dy, -PAD, H - CH + PAD);
       dirty = true;
     } else {
       canvas.style.cursor = pickAt(mx, my) ? 'grab' : 'default';
@@ -954,7 +1128,7 @@
     if (!drag) return;
     const p = drag.p;
     drag = null;
-    const tx = BX + p.c * S, ty = BY + p.r * S;
+    const tx = BX + p.c * CW, ty = BY + p.r * CH;
     if (Math.hypot(p.x - tx, p.y - ty) < SNAP) {
       p.x = tx;
       p.y = ty;
@@ -967,7 +1141,18 @@
   canvas.addEventListener('pointerup', release);
   canvas.addEventListener('pointercancel', release);
 
-  // ---------- buttons ----------
+  // ---------- controls ----------
+  function applyConfig() {
+    config.picture = selPicture.value;
+    config.difficulty = Number(selDifficulty.value);
+    config.theme = selTheme.value;
+    buildScene();
+    newGame();
+  }
+  selPicture.addEventListener('change', applyConfig);
+  selDifficulty.addEventListener('change', applyConfig);
+  selTheme.addEventListener('change', applyConfig);
+
   btnPreview.addEventListener('click', () => {
     preview = !preview;
     btnPreview.setAttribute('aria-pressed', String(preview));
@@ -995,6 +1180,7 @@
     requestAnimationFrame(frame);
   }
 
+  buildScene();
   newGame();
   requestAnimationFrame(frame);
 })();
